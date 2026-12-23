@@ -12,12 +12,29 @@ fs.mkdirSync(DIR, { recursive: true });
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const safeId = (s) => /^[\w-]{1,64}$/.test(s) ? s : null;
 const file = (id) => path.join(DIR, id + '.json');
+const VDIR = path.join(DIR, '.versions');
+const snap = (id, force) => {
+  if (!fs.existsSync(file(id))) return null;
+  const d = path.join(VDIR, id); fs.mkdirSync(d, { recursive: true });
+  const all = fs.readdirSync(d).sort();
+  if (!force && all.length && Date.now() - parseInt(all[all.length - 1]) < 5 * 60e3) return null;
+  const name = Date.now() + '.json'; fs.copyFileSync(file(id), path.join(d, name));
+  all.push(name); while (all.length > 60) fs.rmSync(path.join(d, all.shift()), { force: true });
+  return name;
+};
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', (d) => { n += d.length; if (n > 50e6) { no(new Error('big')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c).toString())); });
 
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
+    const v = url.pathname.match(/^\/api\/versions\/([\w-]+)(?:\/(\d+))?$/);
+    if (v && safeId(v[1])) {
+      const d = path.join(VDIR, v[1]);
+      if (!v[2] && req.method === 'GET') return send(res, 200, fs.existsSync(d) ? fs.readdirSync(d).sort().reverse().map((f) => { const j = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); return { ts: parseInt(f), title: j.title, size: j.html.length }; }) : []);
+      if (!v[2] && req.method === 'POST') { snap(v[1], true); return send(res, 200, { ok: true }); }
+      if (v[2] && req.method === 'GET') { const f = path.join(d, v[2] + '.json'); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f)) : send(res, 404, { error: 'not found' }); }
+    }
     const m = url.pathname.match(/^\/api\/docs(?:\/([\w-]+))?$/);
     if (m) {
       const id = m[1] && safeId(m[1]);
@@ -33,10 +50,11 @@ http.createServer(async (req, res) => {
       if (req.method === 'PUT') {
         const d = JSON.parse(await readBody(req));
         const doc = { id, title: String(d.title || 'Без названия'), html: String(d.html || ''), updated: Date.now(), driveId: d.driveId || null };
+        snap(id, false);
         fs.writeFileSync(file(id), JSON.stringify(doc));
         return send(res, 200, { ok: true, updated: doc.updated });
       }
-      if (req.method === 'DELETE') { fs.rmSync(file(id), { force: true }); return send(res, 200, { ok: true }); }
+      if (req.method === 'DELETE') { fs.rmSync(file(id), { force: true }); fs.rmSync(path.join(VDIR, id), { recursive: true, force: true }); return send(res, 200, { ok: true }); }
     }
     let p = url.pathname === '/' ? '/index.html' : url.pathname;
     const f = path.join(root, 'dist', path.normalize(p).replace(/^(\.\.[/\\])+/, ''));

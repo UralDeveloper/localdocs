@@ -1,1 +1,1 @@
-export default { build: { outDir: 'dist', chunkSizeWarningLimit: 4000 } };
+export default { base: './', build: { outDir: 'dist', chunkSizeWarningLimit: 4000 } };

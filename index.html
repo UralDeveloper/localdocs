@@ -2,28 +2,55 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LocalDocs</title></head>
 <body>
-<aside id="side">
-  <div class="side-head"><b>Документы</b><button id="new">+ Новый</button></div>
-  <div id="list"></div>
-  <div class="side-foot"><button id="settings">⚙ Google Drive</button></div>
-</aside>
-<main>
-  <header>
-    <input id="title" placeholder="Без названия">
+<div id="app">
+  <header id="top">
+    <button id="toggleSide" class="ib" title="Панель документов (Ctrl+\)"></button>
+    <div class="logo"><span>L</span></div>
+    <input id="title" placeholder="Без названия" spellcheck="false">
     <span id="status">—</span>
-    <div class="actions">
-      <select id="exp"><option value="">Экспорт…</option><option value="docx">DOCX</option><option value="md">Markdown</option><option value="html">HTML</option><option value="pdf">PDF (печать)</option></select>
-      <button id="drive">☁ В Google Drive</button>
-    </div>
+    <div class="grow"></div>
+    <button id="bFind" class="ib" title="Найти и заменить (Ctrl+F)"></button>
+    <button id="bHist" class="ib" title="История версий"></button>
+    <button id="bFocus" class="ib" title="Режим фокуса (Ctrl+Shift+F)"></button>
+    <button id="bTheme" class="ib" title="Тема"></button>
+    <button id="bPal" class="ib" title="Команды (Ctrl+K)"></button>
+    <div class="menu"><button id="bExp" class="btn"></button><div id="expMenu" class="drop"></div></div>
+    <button id="drive" class="btn primary"></button>
   </header>
-  <div id="bar"></div>
-  <div id="page"><div id="editor"></div></div>
-</main>
+  <div id="tb"></div>
+  <div id="tb2"></div>
+  <div id="body">
+    <aside id="side">
+      <div class="tabs"><button data-t="docs" class="on">Документы</button><button data-t="outline">Структура</button></div>
+      <div id="pDocs"><div class="sh"><input id="q" placeholder="Поиск…"><button id="new" class="btn primary">+</button></div><div id="list"></div></div>
+      <div id="pOutline" hidden><div id="outline"></div></div>
+      <div class="side-foot"><button id="imp" class="btn"></button><button id="settings" class="btn"></button></div>
+    </aside>
+    <main id="scroll"><div id="editor"></div></main>
+    <aside id="hist" hidden>
+      <div class="sh"><b>История версий</b><button id="saveVer" class="btn">Сохранить версию</button></div>
+      <div id="vlist"></div>
+    </aside>
+  </div>
+  <footer id="foot"><span id="stats"></span><div class="grow"></div>
+    <select id="mode"><option value="page">Страница</option><option value="wide">Широкий</option></select>
+    <input id="zoom" type="range" min="60" max="160" value="100" step="10"><span id="zv">100%</span></footer>
+</div>
+<div id="find" hidden>
+  <input id="fq" placeholder="Найти"><span id="fc">0/0</span>
+  <button id="fprev" class="ib"></button><button id="fnext" class="ib"></button>
+  <input id="fr" placeholder="Заменить на">
+  <button id="frep" class="btn">Заменить</button><button id="frall" class="btn">Все</button>
+  <label><input type="checkbox" id="fcs"> Aa</label><button id="fclose" class="ib"></button>
+</div>
+<div id="pal" hidden><div class="palbox"><input id="pi" placeholder="Команда…"><div id="pl"></div></div></div>
+<input id="file" type="file" accept=".md,.markdown,.txt,.html,.htm,.docx" hidden>
 <dialog id="dlg"><form method="dialog">
   <h3>Google Drive</h3>
-  <p>OAuth Client ID (тип «Web application», origin: <code id="origin"></code>)</p>
+  <p>OAuth Client ID (Web application, origin: <code id="origin"></code>)</p>
   <input id="cid" placeholder="xxxx.apps.googleusercontent.com">
-  <menu><button value="cancel">Отмена</button><button id="save" value="ok">Сохранить</button></menu>
+  <menu><button value="cancel" class="btn">Отмена</button><button id="save" value="ok" class="btn primary">Сохранить</button></menu>
 </form></dialog>
+<div id="toast"></div>
 <script type="module" src="/src/main.js"></script>
 </body></html>
