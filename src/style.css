@@ -21,7 +21,17 @@ button,select,input{font:inherit;color:inherit}
 #tb,#tb2{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:5px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
 #tb2{background:var(--panel2);padding:4px 14px}#tb2:empty{display:none}
 .sep{width:1px;height:22px;background:var(--line);margin:0 5px}
-#tb select{padding:5px 6px;border-color:transparent;background:transparent}#tb select:hover{background:var(--panel2)}
+#tb .dd-btn{border-color:transparent;background:transparent}#tb .dd-btn:hover,#tb .dd-btn.open{background:var(--panel2)}
+.dd{position:relative;display:inline-block}
+.dd-btn{display:inline-flex;align-items:center;gap:6px;justify-content:space-between;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 8px;cursor:pointer;min-width:84px;white-space:nowrap}
+.dd-btn:hover{background:var(--panel2)}.dd-btn.open{border-color:var(--acc);background:var(--accbg)}
+.dd-btn svg{width:14px;height:14px;color:var(--mute);transition:.15s}.dd-btn.open svg{transform:rotate(180deg)}
+.dd-btn .ph{color:var(--mute)}
+.dd-pop{position:fixed;z-index:70;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;overflow:auto;animation:ddin .12s ease-out}
+@keyframes ddin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.dd-i{padding:7px 12px;border-radius:7px;cursor:pointer;white-space:nowrap;color:var(--text)}.dd-i:hover{background:var(--panel2)}
+.dd-i.sel{background:var(--accbg);color:var(--acc);font-weight:600}
+#foot .dd-btn{padding:2px 8px;font-size:12px;min-width:0;border-radius:6px}
 .cl{position:relative;display:inline-flex}.cl input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .cl i{position:absolute;left:7px;right:7px;bottom:3px;height:3px;border-radius:2px}
 #body{flex:1;display:flex;min-height:0}

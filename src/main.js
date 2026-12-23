@@ -108,6 +108,35 @@ const fonts = [['', 'Шрифт'], ['Inter, system-ui, sans-serif', 'Систе�
 const fontSel = sel('sFont', fonts, (v, c) => (v ? c.setFontFamily(v) : c.unsetFontFamily()).run(), 'Шрифт');
 const sizeSel = sel('sSize', [['', 'Размер'], ...[10, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72].map((n) => [n + 'px', n])], (v, c) => (v ? c.setFontSize(v) : c.unsetFontSize()).run(), 'Размер шрифта');
 const lhSel = sel('sLh', [['', 'Интервал'], ['1', '1.0'], ['1.25', '1.25'], ['1.5', '1.5'], ['2', '2.0'], ['2.5', '2.5']], (v, c) => (v ? c.setLineHeight(v) : c.unsetLineHeight()).run(), 'Межстрочный интервал');
+
+// ---------- стилизованные выпадающие списки ----------
+const dds = [];
+function makeDD(select, { preview } = {}) {
+  select.hidden = true;
+  const w = document.createElement('div'); w.className = 'dd'; w.title = select.title;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'dd-btn'; b.onmousedown = (e) => e.preventDefault();
+  const lab = document.createElement('span'); b.append(lab, icon('ChevronDown')); w.append(b); select.after(w);
+  let pop = null;
+  const close = () => { pop?.remove(); pop = null; b.classList.remove('open'); document.removeEventListener('mousedown', outside, true); };
+  const outside = (e) => { if (!w.contains(e.target) && !pop?.contains(e.target)) close(); };
+  const refresh = () => { const o = select.options[select.selectedIndex]; lab.textContent = o ? o.text : ''; lab.classList.toggle('ph', !select.value && select.options[0]?.value === ''); };
+  b.onclick = () => {
+    if (pop) return close();
+    pop = document.createElement('div'); pop.className = 'dd-pop';
+    [...select.options].forEach((o) => {
+      const i = document.createElement('div'); i.className = 'dd-i' + (o.value === select.value ? ' sel' : ''); i.textContent = o.text;
+      if (preview === 'font' && o.value) i.style.fontFamily = o.value; if (preview === 'block' && /^[1-4]$/.test(o.value)) { i.style.fontWeight = 700; i.style.fontSize = 19 - o.value * 1.5 + 'px'; }
+      i.onmousedown = (e) => e.preventDefault(); i.onclick = () => { select.value = o.value; select.dispatchEvent(new Event('change')); refresh(); close(); }; pop.append(i);
+    });
+    document.body.append(pop); const r = b.getBoundingClientRect(); pop.style.minWidth = r.width + 'px';
+    const h = pop.offsetHeight, below = innerHeight - r.bottom - 8;
+    pop.style.left = Math.min(r.left, innerWidth - pop.offsetWidth - 8) + 'px';
+    if (below >= h || below >= r.top) { pop.style.top = r.bottom + 4 + 'px'; pop.style.maxHeight = Math.max(160, below) + 'px'; } else { pop.style.bottom = innerHeight - r.top + 4 + 'px'; pop.style.maxHeight = r.top - 12 + 'px'; }
+    pop.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); b.classList.add('open'); document.addEventListener('mousedown', outside, true);
+  };
+  select.addEventListener('keydown', () => {}); refresh(); const d = { refresh }; dds.push(d); return d;
+}
+makeDD(blockSel, { preview: 'block' }); makeDD(fontSel, { preview: 'font' }); makeDD(sizeSel); makeDD(lhSel);
 sep();
 add(tb, 'Undo2', 'Отменить (Ctrl+Z)', (c) => c.undo().run()); add(tb, 'Redo2', 'Вернуть (Ctrl+Shift+Z)', (c) => c.redo().run()); sep();
 add(tb, 'Bold', 'Жирный (Ctrl+B)', (c) => c.toggleBold().run(), 'bold'); add(tb, 'Italic', 'Курсив (Ctrl+I)', (c) => c.toggleItalic().run(), 'italic');
@@ -142,6 +171,7 @@ function syncUI() {
   const h = [1, 2, 3, 4].find((l) => editor.isActive('heading', { level: l })); blockSel.value = h ? String(h) : 'p';
   const ts = editor.getAttributes('textStyle'); fontSel.value = fonts.some((f) => f[0] === ts.fontFamily) ? ts.fontFamily || '' : ''; sizeSel.value = [...sizeSel.options].some((o) => o.value === ts.fontSize) ? ts.fontSize || '' : '';
   tb2.hidden = !editor.isActive('table');
+  dds.forEach((d) => d.refresh());
 }
 function stats() {
   const w = editor.storage.characterCount.words(), c = editor.storage.characterCount.characters();
@@ -303,7 +333,9 @@ const nextTheme = () => { setTheme(themes[(themes.indexOf(localStorage.theme || 
 const toggleSide = () => { app.classList.toggle('nosid'); localStorage.nosid = app.classList.contains('nosid') ? '1' : ''; };
 const toggleFocus = () => { app.classList.toggle('focus'); $('#bFocus').classList.toggle('on', app.classList.contains('focus')); if (app.classList.contains('focus')) toast('Режим фокуса. Esc или Ctrl+Shift+F — выйти'); };
 function setZoom(v) { v = Math.max(60, Math.min(160, v)); $('#zoom').value = v; $('#zv').textContent = v + '%'; $('#editor').style.zoom = v / 100; localStorage.zoom = v; }
-function setMode(m) { app.classList.toggle('wide', m === 'wide'); $('#mode').value = m; localStorage.mode = m; }
+function setMode(m) { app.classList.toggle('wide', m === 'wide'); $('#mode').value = m; localStorage.mode = m; modeDD?.refresh(); }
+const modeDD = makeDD($('#mode'));
+modeDD.refresh();
 $('#zoom').oninput = (e) => setZoom(+e.target.value); $('#mode').onchange = (e) => setMode(e.target.value);
 $('#bTheme').onclick = nextTheme; $('#toggleSide').onclick = toggleSide; $('#bFocus').onclick = toggleFocus; $('#bHist').onclick = toggleHist; $('#bFind').onclick = openFind;
 setIcon($('#toggleSide'), 'PanelLeft'); setIcon($('#bFind'), 'Search'); setIcon($('#bHist'), 'History'); setIcon($('#bFocus'), 'Maximize2'); setIcon($('#bPal'), 'Command'); setIcon($('#bExp'), 'Download', 'Экспорт'); setIcon($('#drive'), 'Cloud', 'В Google Drive');
