@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LocalDocs</title></head>
+<body>
+<aside id="side">
+  <div class="side-head"><b>Документы</b><button id="new">+ Новый</button></div>
+  <div id="list"></div>
+  <div class="side-foot"><button id="settings">⚙ Google Drive</button></div>
+</aside>
+<main>
+  <header>
+    <input id="title" placeholder="Без названия">
+    <span id="status">—</span>
+    <div class="actions">
+      <select id="exp"><option value="">Экспорт…</option><option value="docx">DOCX</option><option value="md">Markdown</option><option value="html">HTML</option><option value="pdf">PDF (печать)</option></select>
+      <button id="drive">☁ В Google Drive</button>
+    </div>
+  </header>
+  <div id="bar"></div>
+  <div id="page"><div id="editor"></div></div>
+</main>
+<dialog id="dlg"><form method="dialog">
+  <h3>Google Drive</h3>
+  <p>OAuth Client ID (тип «Web application», origin: <code id="origin"></code>)</p>
+  <input id="cid" placeholder="xxxx.apps.googleusercontent.com">
+  <menu><button value="cancel">Отмена</button><button id="save" value="ok">Сохранить</button></menu>
+</form></dialog>
+<script type="module" src="/src/main.js"></script>
+</body></html>

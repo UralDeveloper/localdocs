@@ -1,0 +1,23 @@
+*{box-sizing:border-box}body{margin:0;display:flex;height:100vh;font:14px -apple-system,system-ui,sans-serif;background:#f1f3f4;color:#202124}
+button,select{font:inherit;padding:5px 10px;border:1px solid #dadce0;border-radius:6px;background:#fff;cursor:pointer}
+button:hover{background:#f1f3f4}button.on{background:#e8f0fe;border-color:#1a73e8}
+#side{width:240px;background:#fff;border-right:1px solid #dadce0;display:flex;flex-direction:column}
+.side-head,.side-foot{padding:10px;display:flex;justify-content:space-between;align-items:center}
+#list{flex:1;overflow:auto}
+.item{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}
+.item:hover{background:#f1f3f4}.item.cur{background:#e8f0fe}
+.item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item i{color:#999;font-style:normal}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fff}
+#title{flex:1;font-size:18px;border:0;outline:0;padding:4px}
+#status{color:#5f6368;font-size:12px}
+#bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px 14px;background:#fff;border-bottom:1px solid #dadce0}
+#page{flex:1;overflow:auto;padding:24px}
+#editor{max-width:816px;min-height:1056px;margin:0 auto;background:#fff;padding:72px 80px;box-shadow:0 1px 3px #0003}
+.ProseMirror{outline:0;min-height:900px;line-height:1.5}
+.ProseMirror table{border-collapse:collapse;width:100%}.ProseMirror td,.ProseMirror th{border:1px solid #bbb;padding:6px;min-width:40px}
+.ProseMirror img{max-width:100%}.ProseMirror blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:12px;color:#555}
+.ProseMirror pre{background:#f1f3f4;padding:10px;border-radius:6px}
+dialog{border:0;border-radius:10px;padding:20px;width:420px}dialog input{width:100%;padding:8px;margin:8px 0}
+menu{display:flex;justify-content:flex-end;gap:8px;padding:0}
+@media print{#side,header,#bar{display:none}body{display:block;background:#fff}#page{padding:0}#editor{box-shadow:none;padding:0}}
