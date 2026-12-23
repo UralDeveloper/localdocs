@@ -14,6 +14,10 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { marked } from 'marked';
 import * as L from 'lucide';
+import { Indent, PageBreak } from './extensions.js';
+import { initPage, applyPage, getPage, pageOf, dims, setRuler, rulerOn } from './page.js';
+import { modal, pageDialog, statsDialog, shortcutsDialog, charsDialog, tableDialog } from './dialogs.js';
+import { buildMenubar } from './menubar.js';
 
 const $ = (s) => document.querySelector(s);
 // Хранилище: сервер (npm start) или, если его нет (GitHub Pages), IndexedDB браузера
@@ -80,12 +84,15 @@ const insertImageFiles = (files, view) => {
 };
 const editor = new Editor({
   element: $('#editor'),
-  extensions: [StarterKit, TableKit, Image, TextAlign.configure({ types: ['heading', 'paragraph'] }), Highlight.configure({ multicolor: true }), Subscript, Superscript, TextStyleKit, TaskList, TaskItem.configure({ nested: true }), CharacterCount, Placeholder.configure({ placeholder: 'Начните писать… (Ctrl+K — все команды)' }), Find],
+  extensions: [StarterKit, TableKit, Image, TextAlign.configure({ types: ['heading', 'paragraph'] }), Highlight.configure({ multicolor: true }), Subscript, Superscript, TextStyleKit, TaskList, TaskItem.configure({ nested: true }), CharacterCount, Placeholder.configure({ placeholder: 'Начните писать… (Ctrl+K — все команды)' }), Find, Indent, PageBreak],
   content: '',
   editorProps: { handlePaste: (v, e) => insertImageFiles(e.clipboardData?.files || []), handleDrop: (v, e) => insertImageFiles(e.dataTransfer?.files || []) },
   onUpdate: () => { dirty = true; $('#status').textContent = 'Изменено…'; clearTimeout(timer); timer = setTimeout(save, 800); stats(); outlineSoon(); },
   onTransaction: () => syncUI(),
 });
+
+const commitPage = (p) => { applyPage(p); if (!cur) return; cur.meta = { ...(cur.meta || {}), page: p }; dirty = true; $('#status').textContent = 'Изменено…'; clearTimeout(timer); timer = setTimeout(save, 800); };
+initPage((p) => commitPage(p));
 
 // ---------- панель инструментов ----------
 const tb = $('#tb'), tb2 = $('#tb2'), items = [];
@@ -138,6 +145,21 @@ function makeDD(select, { preview } = {}) {
 }
 makeDD(blockSel, { preview: 'block' }); makeDD(fontSel, { preview: 'font' }); makeDD(sizeSel); makeDD(lhSel);
 sep();
+let painter = null;
+const painterBtn = add(tb, 'Paintbrush', 'Формат по образцу: выделите пример, нажмите, затем выделите текст', () => {
+  if (painter) { painter = null; painterBtn.classList.remove('on'); $('#editor').classList.remove('painting'); return; }
+  const a = editor.getAttributes('textStyle'), hl = editor.getAttributes('highlight');
+  painter = { bold: editor.isActive('bold'), italic: editor.isActive('italic'), underline: editor.isActive('underline'), strike: editor.isActive('strike'), color: a.color, fontFamily: a.fontFamily, fontSize: a.fontSize, hl: editor.isActive('highlight') ? hl.color : null };
+  painterBtn.classList.add('on'); $('#editor').classList.add('painting'); toast('Выделите текст, к которому применить формат');
+});
+document.addEventListener('mouseup', () => {
+  if (!painter || editor.state.selection.empty) return; setTimeout(() => {
+    if (!painter || editor.state.selection.empty) return; const p = painter; let c = ch().unsetAllMarks();
+    if (p.bold) c = c.setBold(); if (p.italic) c = c.setItalic(); if (p.underline) c = c.setUnderline(); if (p.strike) c = c.setStrike();
+    if (p.color) c = c.setColor(p.color); if (p.fontFamily) c = c.setFontFamily(p.fontFamily); if (p.fontSize) c = c.setFontSize(p.fontSize); if (p.hl) c = c.setHighlight({ color: p.hl });
+    c.run(); painter = null; painterBtn.classList.remove('on'); $('#editor').classList.remove('painting');
+  }, 0);
+});
 add(tb, 'Undo2', 'Отменить (Ctrl+Z)', (c) => c.undo().run()); add(tb, 'Redo2', 'Вернуть (Ctrl+Shift+Z)', (c) => c.redo().run()); sep();
 add(tb, 'Bold', 'Жирный (Ctrl+B)', (c) => c.toggleBold().run(), 'bold'); add(tb, 'Italic', 'Курсив (Ctrl+I)', (c) => c.toggleItalic().run(), 'italic');
 add(tb, 'Underline', 'Подчёркнутый (Ctrl+U)', (c) => c.toggleUnderline().run(), 'underline'); add(tb, 'Strikethrough', 'Зачёркнутый', (c) => c.toggleStrike().run(), 'strike');
@@ -148,10 +170,12 @@ add(tb, 'AlignLeft', 'По левому краю', (c) => c.setTextAlign('left')
 add(tb, 'AlignRight', 'По правому краю', (c) => c.setTextAlign('right').run(), ['textAlign', { textAlign: 'right' }]); add(tb, 'AlignJustify', 'По ширине', (c) => c.setTextAlign('justify').run(), ['textAlign', { textAlign: 'justify' }]); sep();
 add(tb, 'List', 'Маркированный список', (c) => c.toggleBulletList().run(), 'bulletList'); add(tb, 'ListOrdered', 'Нумерованный список', (c) => c.toggleOrderedList().run(), 'orderedList');
 add(tb, 'ListChecks', 'Список задач', (c) => c.toggleTaskList().run(), 'taskList');
-add(tb, 'IndentIncrease', 'Увеличить отступ', (c) => (editor.can().sinkListItem('listItem') ? c.sinkListItem('listItem') : c.sinkListItem('taskItem')).run());
-add(tb, 'IndentDecrease', 'Уменьшить отступ', (c) => (editor.can().liftListItem('listItem') ? c.liftListItem('listItem') : c.liftListItem('taskItem')).run()); sep();
+const inList = () => editor.isActive('listItem') || editor.isActive('taskItem');
+const indentMore = () => { if (inList()) (editor.isActive('taskItem') ? ch().sinkListItem('taskItem') : ch().sinkListItem('listItem')).run(); else ch().changeIndent(1).run(); };
+const indentLess = () => { if (inList()) (editor.isActive('taskItem') ? ch().liftListItem('taskItem') : ch().liftListItem('listItem')).run(); else ch().changeIndent(-1).run(); };
+add(tb, 'IndentIncrease', 'Увеличить отступ', indentMore); add(tb, 'IndentDecrease', 'Уменьшить отступ', indentLess); sep();
 add(tb, 'Quote', 'Цитата', (c) => c.toggleBlockquote().run(), 'blockquote'); add(tb, 'Code', 'Код (строка)', (c) => c.toggleCode().run(), 'code'); add(tb, 'SquareCode', 'Блок кода', (c) => c.toggleCodeBlock().run(), 'codeBlock');
-add(tb, 'Minus', 'Разделитель', (c) => c.setHorizontalRule().run()); sep();
+add(tb, 'Minus', 'Разделитель', (c) => c.setHorizontalRule().run()); add(tb, 'SeparatorHorizontal', 'Разрыв страницы (Ctrl+Enter)', (c) => c.insertPageBreak().run()); sep();
 const addLink = () => { const prev = editor.getAttributes('link').href || ''; const u = prompt('Адрес ссылки (пусто — убрать)', prev); if (u === null) return; u ? ch().extendMarkRange('link').setLink({ href: u }).run() : ch().extendMarkRange('link').unsetLink().run(); };
 add(tb, 'Link', 'Ссылка (Ctrl+L)', addLink, 'link');
 const pickImage = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => insertImageFiles(i.files); i.click(); };
@@ -204,7 +228,7 @@ function renderList() {
 }
 async function open(id) {
   if (dirty) await save();
-  cur = await api('/' + id); $('#title').value = cur.title; editor.commands.setContent(cur.html, { emitUpdate: false }); dirty = false;
+  cur = await api('/' + id); applyPage(pageOf(cur.meta)); $('#title').value = cur.title; editor.commands.setContent(cur.html, { emitUpdate: false }); dirty = false;
   $('#status').textContent = 'Сохранено'; document.title = (cur.title || 'Без названия') + ' — LocalDocs'; stats(); outline(); renderList(); loadVersions();
 }
 async function save() {
@@ -356,7 +380,7 @@ function setTheme(t) { localStorage.theme = t; document.documentElement.dataset.
 const nextTheme = () => { setTheme(themes[(themes.indexOf(localStorage.theme || 'light') + 1) % 3]); toast('Тема: ' + tNames[localStorage.theme]); };
 const toggleSide = () => { app.classList.toggle('nosid'); localStorage.nosid = app.classList.contains('nosid') ? '1' : ''; };
 const toggleFocus = () => { app.classList.toggle('focus'); $('#bFocus').classList.toggle('on', app.classList.contains('focus')); if (app.classList.contains('focus')) toast('Режим фокуса. Esc или Ctrl+Shift+F — выйти'); };
-function setZoom(v) { v = Math.max(60, Math.min(160, v)); $('#zoom').value = v; $('#zv').textContent = v + '%'; $('#editor').style.zoom = v / 100; localStorage.zoom = v; }
+function setZoom(v) { v = Math.max(60, Math.min(160, v)); $('#zoom').value = v; $('#zv').textContent = v + '%'; $('#editor').style.zoom = v / 100; if ($('#ruler')) $('#ruler').style.zoom = v / 100; localStorage.zoom = v; }
 function setMode(m) { app.classList.toggle('wide', m === 'wide'); $('#mode').value = m; localStorage.mode = m; modeDD?.refresh(); }
 const modeDD = makeDD($('#mode')); const sortDD = makeDD($('#hsort')); $('#hsort').onchange = renderHome;
 modeDD.refresh();
@@ -409,4 +433,75 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('beforeunload', () => { if (dirty && cur && !STATIC) { cur.title = $('#title').value; cur.html = editor.getHTML(); fetch('/api/docs/' + cur.id, { method: 'PUT', body: JSON.stringify(cur), keepalive: true }); } });
 
+// ---------- строка меню ----------
+function changeCase(kind) {
+  const { from, to, empty } = editor.state.selection; if (empty) return toast('Сначала выделите текст');
+  const tr = editor.state.tr, parts = [];
+  editor.state.doc.nodesBetween(from, to, (n, pos) => { if (!n.isText) return; const a = Math.max(from, pos), b = Math.min(to, pos + n.nodeSize); parts.push([a, b, n.text.slice(a - pos, b - pos)]); });
+  parts.reverse().forEach(([a, b, t]) => tr.insertText(kind === 'up' ? t.toUpperCase() : kind === 'low' ? t.toLowerCase() : t.toLowerCase().replace(/(^|[\s\-"«(])(\p{L})/gu, (x, p, c) => p + c.toUpperCase()), a, b));
+  editor.view.dispatch(tr);
+}
+const pasteText = () => navigator.clipboard.readText().then((t) => ch().insertContent(t.split(/\n{2,}/).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('')).run()).catch(() => toast('Нет доступа к буферу обмена'));
+const inTable = () => editor.isActive('table');
+const delDoc = async () => { if (!cur || !confirm('Удалить «' + (cur.title || 'Без названия') + '»?')) return; const id = cur.id; dirty = false; await api('/' + id, { method: 'DELETE' }); cur = null; location.hash = '#/'; };
+const spell = () => localStorage.spell !== '0';
+const setSpell = (on) => { localStorage.spell = on ? '1' : '0'; editor.view.dom.setAttribute('spellcheck', on ? 'true' : 'false'); };
+setSpell(spell());
+const toggleMarks = () => app.classList.toggle('marks');
+const showOutline = () => { app.classList.remove('nosid'); document.querySelector('.tabs button[data-t=outline]').click(); };
+const lh = (v) => () => ch().setLineHeight(v).run();
+const run = (f) => () => f(ch());
+const tbl = (f) => ({ off: () => !inTable(), run: () => f(ch()) });
+buildMenubar($('#menubar'), [
+  ['Файл', () => [
+    { t: 'Новый документ', run: () => create() }, { t: 'Все документы', run: () => go() }, { t: 'Импорт файла…', run: () => $('#file').click() }, { t: 'Создать копию', run: () => cur && duplicate(cur.id) }, '-',
+    ...exporters.map(([, t, fn]) => ({ t: 'Скачать: ' + t, run: fn })), '-',
+    { t: 'Загрузить в Google Drive', run: toDrive }, { t: 'Настройки Google Drive…', run: () => $('#settings').click() }, '-',
+    { t: 'История версий', run: toggleHist }, { t: 'Сохранить версию', run: () => $('#saveVer').click() }, '-',
+    { t: 'Параметры страницы…', run: () => pageDialog(getPage(), commitPage) }, { t: 'Печать', k: 'Ctrl+P', run: () => window.print() }, '-',
+    { t: 'Удалить документ', run: delDoc }] ],
+  ['Правка', () => [
+    { t: 'Отменить', k: 'Ctrl+Z', run: run((c) => c.undo().run()) }, { t: 'Повторить', k: 'Ctrl+Shift+Z', run: run((c) => c.redo().run()) }, '-',
+    { t: 'Вырезать', k: 'Ctrl+X', run: () => { editor.commands.focus(); document.execCommand('cut'); } }, { t: 'Копировать', k: 'Ctrl+C', run: () => { editor.commands.focus(); document.execCommand('copy'); } },
+    { t: 'Вставить как простой текст', run: pasteText }, { t: 'Выделить всё', k: 'Ctrl+A', run: run((c) => c.selectAll().run()) }, '-',
+    { t: 'Найти и заменить…', k: 'Ctrl+F', run: openFind }] ],
+  ['Вид', () => [
+    { t: 'Линейка', chk: rulerOn, run: () => setRuler(!rulerOn()) }, { t: 'Непечатаемые символы', chk: () => app.classList.contains('marks'), run: toggleMarks },
+    { t: 'Режим фокуса', k: 'Ctrl+Shift+F', run: toggleFocus }, { t: 'Широкий режим (без страниц)', chk: () => app.classList.contains('wide'), run: () => setMode(app.classList.contains('wide') ? 'page' : 'wide') }, '-',
+    { t: 'Структура документа', run: showOutline }, { t: 'Боковая панель', k: 'Ctrl+\\', run: toggleSide }, '-',
+    { t: 'Масштаб +', run: () => setZoom(+$('#zoom').value + 10) }, { t: 'Масштаб −', run: () => setZoom(+$('#zoom').value - 10) }, { t: 'Масштаб 100%', run: () => setZoom(100) }, '-',
+    ...themes.map((t) => ({ t: 'Тема: ' + tNames[t], chk: () => (localStorage.theme || 'light') === t, run: () => setTheme(t) }))] ],
+  ['Вставка', () => [
+    { t: 'Картинка с компьютера…', run: pickImage }, { t: 'Картинка по ссылке…', run: addImgUrl }, { t: 'Таблица…', run: () => tableDialog((r, c, hh) => ch().insertTable({ rows: r, cols: c, withHeaderRow: hh }).run()) }, '-',
+    { t: 'Ссылка…', k: 'Ctrl+L', run: addLink }, { t: 'Горизонтальная линия', run: run((c) => c.setHorizontalRule().run()) }, { t: 'Разрыв страницы', k: 'Ctrl+Enter', run: run((c) => c.insertPageBreak().run()) }, '-',
+    { t: 'Специальные символы…', run: () => charsDialog((c) => ch().insertContent(c).run()) }, { t: 'Сегодняшняя дата', run: () => ch().insertContent(new Date().toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })).run() },
+    { t: 'Список задач', run: run((c) => c.toggleTaskList().run()) }, { t: 'Блок кода', run: run((c) => c.toggleCodeBlock().run()) }, { t: 'Цитата', run: run((c) => c.toggleBlockquote().run()) }, '-',
+    { t: 'Номера страниц: внизу справа', chk: () => getPage().pn === 'right', run: () => commitPage({ ...getPage(), pn: 'right' }) }, { t: 'Номера страниц: внизу по центру', chk: () => getPage().pn === 'center', run: () => commitPage({ ...getPage(), pn: 'center' }) }, { t: 'Без номеров страниц', chk: () => getPage().pn === 'none', run: () => commitPage({ ...getPage(), pn: 'none' }) },
+    { t: 'Колонтитулы…', run: () => pageDialog(getPage(), commitPage) }, { t: 'Оглавление', run: () => cmds.find((c) => c[0] === 'Вставить оглавление')[2]() }] ],
+  ['Формат', () => [
+    { t: 'Жирный', k: 'Ctrl+B', chk: () => editor.isActive('bold'), run: run((c) => c.toggleBold().run()) }, { t: 'Курсив', k: 'Ctrl+I', chk: () => editor.isActive('italic'), run: run((c) => c.toggleItalic().run()) },
+    { t: 'Подчёркнутый', k: 'Ctrl+U', chk: () => editor.isActive('underline'), run: run((c) => c.toggleUnderline().run()) }, { t: 'Зачёркнутый', chk: () => editor.isActive('strike'), run: run((c) => c.toggleStrike().run()) },
+    { t: 'Верхний индекс', run: run((c) => c.toggleSuperscript().run()) }, { t: 'Нижний индекс', run: run((c) => c.toggleSubscript().run()) }, '-',
+    { t: 'Обычный текст', run: run((c) => c.setParagraph().run()) }, ...[1, 2, 3, 4].map((n) => ({ t: 'Заголовок ' + n, k: 'Ctrl+Alt+' + n, run: run((c) => c.setHeading({ level: n }).run()) })), '-',
+    { t: 'По левому краю', run: run((c) => c.setTextAlign('left').run()) }, { t: 'По центру', run: run((c) => c.setTextAlign('center').run()) }, { t: 'По правому краю', run: run((c) => c.setTextAlign('right').run()) }, { t: 'По ширине', run: run((c) => c.setTextAlign('justify').run()) }, '-',
+    { t: 'Интервал 1.0', run: lh('1') }, { t: 'Интервал 1.15', run: lh('1.15') }, { t: 'Интервал 1.5', run: lh('1.5') }, { t: 'Интервал 2.0', run: lh('2') }, '-',
+    { t: 'Увеличить отступ', run: indentMore }, { t: 'Уменьшить отступ', run: indentLess }, { t: 'Отступ первой строки', run: run((c) => c.toggleFirstLine().run()) }, '-',
+    { t: 'Маркированный список', run: run((c) => c.toggleBulletList().run()) }, { t: 'Нумерованный список', run: run((c) => c.toggleOrderedList().run()) }, '-',
+    { t: 'ВСЕ ПРОПИСНЫЕ', run: () => changeCase('up') }, { t: 'все строчные', run: () => changeCase('low') }, { t: 'Каждое Слово С Заглавной', run: () => changeCase('title') }, '-',
+    { t: 'Очистить форматирование', run: run((c) => c.unsetAllMarks().clearNodes().run()) }] ],
+  ['Таблица', () => [
+    { t: 'Вставить таблицу…', run: () => tableDialog((r, c, hh) => ch().insertTable({ rows: r, cols: c, withHeaderRow: hh }).run()) }, '-',
+    { t: 'Строка выше', ...tbl((c) => c.addRowBefore().run()) }, { t: 'Строка ниже', ...tbl((c) => c.addRowAfter().run()) }, { t: 'Столбец слева', ...tbl((c) => c.addColumnBefore().run()) }, { t: 'Столбец справа', ...tbl((c) => c.addColumnAfter().run()) }, '-',
+    { t: 'Удалить строку', ...tbl((c) => c.deleteRow().run()) }, { t: 'Удалить столбец', ...tbl((c) => c.deleteColumn().run()) }, { t: 'Удалить таблицу', ...tbl((c) => c.deleteTable().run()) }, '-',
+    { t: 'Объединить ячейки', ...tbl((c) => c.mergeCells().run()) }, { t: 'Разделить ячейку', ...tbl((c) => c.splitCell().run()) }, { t: 'Строка-заголовок', ...tbl((c) => c.toggleHeaderRow().run()) }] ],
+  ['Инструменты', () => [
+    { t: 'Статистика…', k: 'Ctrl+Shift+C', run: () => statsDialog(editor, dims(getPage()).h) }, { t: 'Проверка орфографии', chk: spell, run: () => setSpell(!spell()) }, '-',
+    { t: 'Панель команд…', k: 'Ctrl+K', run: openPal }, { t: 'Параметры страницы…', run: () => pageDialog(getPage(), commitPage) }] ],
+  ['Справка', () => [{ t: 'Горячие клавиши', run: shortcutsDialog }, { t: 'О программе', run: () => modal('LocalDocs', Object.assign(document.createElement('p'), { textContent: 'Локальный редактор документов. Файлы хранятся на вашем компьютере (или в браузере в облачном режиме), экспорт в DOCX/PDF/MD, выгрузка в Google Drive.' })) }]],
+]);
+document.addEventListener('keydown', (e) => {
+  const mod = e.metaKey || e.ctrlKey; if (!mod) return;
+  if (e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); statsDialog(editor, dims(getPage()).h); }
+});
+setRuler(rulerOn());
 stats(); syncUI(); init();

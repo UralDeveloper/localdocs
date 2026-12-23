@@ -50,7 +50,7 @@ http.createServer(async (req, res) => {
       if (req.method === 'GET') return fs.existsSync(file(id)) ? send(res, 200, fs.readFileSync(file(id))) : send(res, 404, { error: 'not found' });
       if (req.method === 'PUT') {
         const d = JSON.parse(await readBody(req));
-        const doc = { id, title: String(d.title || 'Без названия'), html: String(d.html || ''), updated: Date.now(), driveId: d.driveId || null };
+        const doc = { id, title: String(d.title || 'Без названия'), html: String(d.html || ''), updated: Date.now(), driveId: d.driveId || null, meta: d.meta && typeof d.meta === 'object' ? d.meta : {} };
         snap(id, false);
         fs.writeFileSync(file(id), JSON.stringify(doc));
         return send(res, 200, { ok: true, updated: doc.updated });
