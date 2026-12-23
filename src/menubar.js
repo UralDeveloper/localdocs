@@ -4,10 +4,11 @@ export function buildMenubar(nav, menus) {
   const close = () => { openEl?.remove(); openBtn?.classList.remove('open'); openEl = openBtn = null; };
   const show = (btn, items) => {
     close(); const box = document.createElement('div'); box.className = 'mpop';
+    const hasChk = items.some((i) => i !== '-' && i.chk);
     items.forEach((it) => {
       if (it === '-') { const s = document.createElement('div'); s.className = 'msep'; return box.append(s); }
       const row = document.createElement('div'); row.className = 'mi'; const on = it.chk?.();
-      const l = document.createElement('span'); l.className = 'ml'; l.textContent = (on === undefined ? '' : on ? '✓ ' : ' ') + it.t; row.append(l);
+      const l = document.createElement('span'); l.className = 'ml'; l.textContent = (hasChk ? (on ? '\u2713\u2002' : '\u2003\u2002') : '') + it.t; row.append(l);
       if (it.k) { const k = document.createElement('small'); k.textContent = it.k; row.append(k); }
       if (it.off?.()) row.classList.add('dis');
       row.onmousedown = (e) => e.preventDefault(); row.onclick = () => { if (row.classList.contains('dis')) return; close(); setTimeout(it.run, 0); }; box.append(row);
