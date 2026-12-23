@@ -32,7 +32,7 @@ async function snapStatic(id, force) {
 }
 async function sApi(p, o = {}) {
   const id = p.slice(1), m = o.method || 'GET';
-  if (!id) return (await idb.all('docs')).map(({ id, title, updated }) => ({ id, title, updated })).sort((a, b) => b.updated - a.updated);
+  if (!id) return (await idb.all('docs')).map((d) => { const txt = String(d.html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(); return { id: d.id, title: d.title, updated: d.updated, preview: txt.slice(0, 240), words: txt ? txt.split(' ').length : 0, driveId: d.driveId || null }; }).sort((a, b) => b.updated - a.updated);
   if (m === 'GET') return (await idb.get('docs', id)) || { error: 'not found' };
   if (m === 'DELETE') { await idb.del('docs', id); (await idb.all('vers')).filter((v) => v.id === id).forEach((v) => idb.del('vers', v.k)); return { ok: true }; }
   const d = JSON.parse(o.body); await snapStatic(id, false);
@@ -198,8 +198,8 @@ function renderList() {
     const e = document.createElement('div'); e.className = 'item' + (cur && cur.id === d.id ? ' cur' : '');
     e.innerHTML = '<div class="t"><b></b><small></small></div>'; e.querySelector('b').textContent = d.title || 'Без названия'; e.querySelector('small').textContent = new Date(d.updated).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const dup = document.createElement('button'); dup.className = 'ib'; dup.title = 'Дублировать'; dup.append(icon('Copy')); dup.onclick = (ev) => { ev.stopPropagation(); duplicate(d.id); };
-    const del = document.createElement('button'); del.className = 'ib'; del.title = 'Удалить'; del.append(icon('Trash2')); del.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('Удалить «' + (d.title || 'Без названия') + '»?')) return; await api('/' + d.id, { method: 'DELETE' }); if (cur?.id === d.id) { cur = null; dirty = false; await init(); } else refreshList(); };
-    e.append(dup, del); e.onclick = () => open(d.id); box.append(e);
+    const del = document.createElement('button'); del.className = 'ib'; del.title = 'Удалить'; del.append(icon('Trash2')); del.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('Удалить «' + (d.title || 'Без названия') + '»?')) return; await api('/' + d.id, { method: 'DELETE' }); if (cur?.id === d.id) { cur = null; dirty = false; location.hash = '#/'; } else refreshList(); };
+    e.append(dup, del); e.onclick = () => go(d.id); box.append(e);
   });
 }
 async function open(id) {
@@ -214,14 +214,38 @@ async function save() {
   dirty = false; $('#status').textContent = 'Сохранено ' + new Date(r.updated).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
   const d = docsCache.find((x) => x.id === cur.id); if (d) { d.title = cur.title; d.updated = r.updated; docsCache.sort((a, b) => b.updated - a.updated); renderList(); } else refreshList();
 }
-async function create(title = '', html = '') {
+async function create(title = '', html = '', nav = true) {
   if (dirty) await save();
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await api('/' + id, { method: 'PUT', body: JSON.stringify({ title, html, driveId: null }) }); await refreshList(); await open(id); if (!title) $('#title').focus(); return id;
+  await api('/' + id, { method: 'PUT', body: JSON.stringify({ title, html, driveId: null }) }); await refreshList(); if (nav) { go(id); if (!title) setTimeout(() => $('#title').focus(), 150); } return id;
 }
-async function duplicate(id) { const d = await api('/' + id); await create((d.title || 'Без названия') + ' (копия)', d.html); toast('Копия создана'); }
-async function init() { await detect(); if (STATIC) toast('Облачный режим: документы хранятся в этом браузере'); const l = await refreshList(); l.length ? open(l[0].id) : create(); }
+async function duplicate(id) { const d = await api('/' + id); await create((d.title || 'Без названия') + ' (копия)', d.html, false); renderHome(); toast('Копия создана'); }
+const go = (id) => { location.hash = id ? '#/doc/' + id : '#/'; };
+async function route() {
+  const m = location.hash.match(/^#\/doc\/([\w-]+)/);
+  if (m) { if (!cur || cur.id !== m[1]) { const d = await api('/' + m[1]); if (d.error) { location.hash = '#/'; return; } await open(m[1]); } app.classList.remove('home'); $('#home').hidden = true; document.title = (cur.title || 'Без названия') + ' — LocalDocs'; }
+  else { if (dirty) await save(); cur = null; app.classList.add('home'); $('#home').hidden = false; document.title = 'LocalDocs'; await refreshList(); renderHome(); }
+}
+function renderHome() {
+  const q = $('#hq').value.trim().toLowerCase(), sort = $('#hsort').value, box = $('#hgrid'); box.innerHTML = '';
+  let list = docsCache.filter((d) => !q || (d.title || 'без названия').toLowerCase().includes(q) || (d.preview || '').toLowerCase().includes(q));
+  list = [...list].sort((a, b) => sort === 'name' ? (a.title || '').localeCompare(b.title || '', 'ru') : sort === 'old' ? a.updated - b.updated : b.updated - a.updated);
+  if (!q) { const a = document.createElement('div'); a.className = 'card add'; a.innerHTML = '<div class="pg"><div></div></div><div><b>&nbsp;</b></div>'; a.querySelector('.pg div').append(icon('FilePlus'), 'Новый документ'); a.onclick = () => create(); box.append(a); }
+  if (!list.length && q) box.innerHTML = '<div class="home-empty">Ничего не найдено</div>';
+  list.forEach((d) => {
+    const e = document.createElement('div'); e.className = 'card';
+    e.innerHTML = '<div class="pg"></div><div><b></b><small></small></div><div class="acts"></div>';
+    e.querySelector('.pg').textContent = d.preview || 'Пустой документ'; e.querySelector('b').textContent = d.title || 'Без названия';
+    const sm = e.querySelector('small'); if (d.driveId) sm.append(icon('Cloud')); sm.append(new Date(d.updated).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (d.words || 0) + ' сл.');
+    const dup = document.createElement('button'); dup.className = 'ib'; dup.title = 'Дублировать'; dup.append(icon('Copy')); dup.onclick = (ev) => { ev.stopPropagation(); duplicate(d.id); };
+    const del = document.createElement('button'); del.className = 'ib'; del.title = 'Удалить'; del.append(icon('Trash2')); del.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('Удалить «' + (d.title || 'Без названия') + '»?')) return; await api('/' + d.id, { method: 'DELETE' }); await refreshList(); renderHome(); };
+    e.querySelector('.acts').append(dup, del); e.onclick = () => go(d.id); box.append(e);
+  });
+}
+async function init() { await detect(); if (STATIC) toast('Облачный режим: документы хранятся в этом браузере'); await route(); }
+window.addEventListener('hashchange', route);
 $('#new').onclick = () => create(); $('#q').oninput = renderList;
+$('#logo').onclick = () => go(); $('#hnew').onclick = () => create(); $('#himp').onclick = () => $('#file').click(); $('#hq').oninput = renderHome;
 $('#title').oninput = () => { dirty = true; clearTimeout(timer); timer = setTimeout(save, 800); };
 $('#title').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); editor.commands.focus('start'); } };
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#pDocs').hidden = b.dataset.t !== 'docs'; $('#pOutline').hidden = b.dataset.t !== 'outline'; if (b.dataset.t === 'outline') outline(); });
@@ -334,17 +358,17 @@ const toggleSide = () => { app.classList.toggle('nosid'); localStorage.nosid = a
 const toggleFocus = () => { app.classList.toggle('focus'); $('#bFocus').classList.toggle('on', app.classList.contains('focus')); if (app.classList.contains('focus')) toast('Режим фокуса. Esc или Ctrl+Shift+F — выйти'); };
 function setZoom(v) { v = Math.max(60, Math.min(160, v)); $('#zoom').value = v; $('#zv').textContent = v + '%'; $('#editor').style.zoom = v / 100; localStorage.zoom = v; }
 function setMode(m) { app.classList.toggle('wide', m === 'wide'); $('#mode').value = m; localStorage.mode = m; modeDD?.refresh(); }
-const modeDD = makeDD($('#mode'));
+const modeDD = makeDD($('#mode')); const sortDD = makeDD($('#hsort')); $('#hsort').onchange = renderHome;
 modeDD.refresh();
 $('#zoom').oninput = (e) => setZoom(+e.target.value); $('#mode').onchange = (e) => setMode(e.target.value);
 $('#bTheme').onclick = nextTheme; $('#toggleSide').onclick = toggleSide; $('#bFocus').onclick = toggleFocus; $('#bHist').onclick = toggleHist; $('#bFind').onclick = openFind;
 setIcon($('#toggleSide'), 'PanelLeft'); setIcon($('#bFind'), 'Search'); setIcon($('#bHist'), 'History'); setIcon($('#bFocus'), 'Maximize2'); setIcon($('#bPal'), 'Command'); setIcon($('#bExp'), 'Download', 'Экспорт'); setIcon($('#drive'), 'Cloud', 'В Google Drive');
-setIcon($('#imp'), 'Upload', 'Импорт'); setIcon($('#settings'), 'Settings', 'Drive'); setIcon($('#fprev'), 'ChevronUp'); setIcon($('#fnext'), 'ChevronDown'); setIcon($('#fclose'), 'X');
+setIcon($('#hnew'), 'FilePlus', 'Новый документ'); setIcon($('#himp'), 'Upload', 'Импорт'); setIcon($('#imp'), 'Upload', 'Импорт'); setIcon($('#settings'), 'Settings', 'Drive'); setIcon($('#fprev'), 'ChevronUp'); setIcon($('#fnext'), 'ChevronDown'); setIcon($('#fclose'), 'X');
 setTheme(localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); setZoom(+localStorage.zoom || 100); setMode(localStorage.mode || 'page'); if (localStorage.nosid) app.classList.add('nosid');
 
 // ---------- палитра команд ----------
 const cmds = [
-  ['Новый документ', 'Ctrl+N', () => create()], ['Найти и заменить', 'Ctrl+F', openFind], ['История версий', '', toggleHist], ['Сохранить версию', '', () => $('#saveVer').click()],
+  ['Главная (список документов)', '', () => go()], ['Новый документ', '', () => create()], ['Найти и заменить', 'Ctrl+F', openFind], ['История версий', '', toggleHist], ['Сохранить версию', '', () => $('#saveVer').click()],
   ['Режим фокуса', 'Ctrl+Shift+F', toggleFocus], ['Сменить тему', '', nextTheme], ['Скрыть/показать боковую панель', 'Ctrl+\\', toggleSide],
   ['Широкий режим / страница', '', () => setMode(app.classList.contains('wide') ? 'page' : 'wide')], ['Увеличить масштаб', '', () => setZoom(+$('#zoom').value + 10)], ['Уменьшить масштаб', '', () => setZoom(+$('#zoom').value - 10)],
   ['Импорт файла (.docx .md .html .txt)', '', () => $('#file').click()], ['Загрузить в Google Drive', '', toDrive], ['Настройки Google Drive', '', () => $('#settings').click()], ['Дублировать документ', '', () => cur && duplicate(cur.id)],

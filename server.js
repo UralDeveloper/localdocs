@@ -41,7 +41,8 @@ http.createServer(async (req, res) => {
       if (!m[1] && req.method === 'GET') {
         const list = fs.readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => {
           const d = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
-          return { id: d.id, title: d.title, updated: d.updated };
+          const txt = String(d.html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+          return { id: d.id, title: d.title, updated: d.updated, preview: txt.slice(0, 240), words: txt ? txt.split(' ').length : 0, driveId: d.driveId || null };
         }).sort((a, b) => b.updated - a.updated);
         return send(res, 200, list);
       }

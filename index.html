@@ -5,7 +5,7 @@
 <div id="app">
   <header id="top">
     <button id="toggleSide" class="ib" title="Панель документов (Ctrl+\)"></button>
-    <div class="logo"><span>L</span></div>
+    <button class="logo" id="logo" title="Главная"><span>L</span></button><span id="homeTitle">Мои документы</span>
     <input id="title" placeholder="Без названия" spellcheck="false">
     <span id="status">—</span>
     <div class="grow"></div>
@@ -26,6 +26,14 @@
       <div id="pOutline" hidden><div id="outline"></div></div>
       <div class="side-foot"><button id="imp" class="btn"></button><button id="settings" class="btn"></button></div>
     </aside>
+    <section id="home" hidden>
+      <div class="home-in">
+        <div class="home-head"><h1>Документы</h1><div class="grow"></div>
+          <input id="hq" placeholder="Поиск по документам…"><select id="hsort"><option value="date">Сначала новые</option><option value="old">Сначала старые</option><option value="name">По названию</option></select>
+          <button id="himp" class="btn"></button><button id="hnew" class="btn primary"></button></div>
+        <div id="hgrid"></div>
+      </div>
+    </section>
     <main id="scroll"><div id="editor"></div></main>
     <aside id="hist" hidden>
       <div class="sh"><b>История версий</b><button id="saveVer" class="btn">Сохранить версию</button></div>
